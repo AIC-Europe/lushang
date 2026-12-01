@@ -77,7 +77,7 @@ textarea{width:100%;min-height:150px;font:12px/1.4 ui-monospace,Consolas,monospa
 <body>
 <header>
   <h1>报销平台</h1>
-  <label>月份<input type="month" id="mon"></label>
+  <label title="这批票据哪个月报销、哪个月入账，就选哪个月。票据日期和出差日期可以更早。">入账月份<input type="month" id="mon"></label>
   <label class="edit">报销人（德文名 中文名）<input type="text" id="emp" placeholder="例：Max Muster 张三"></label>
   <span id="who" style="font-size:13px;opacity:.85"></span>
   <button class="btn sm" id="logout" hidden>退出</button>
@@ -145,6 +145,7 @@ textarea{width:100%;min-height:150px;font:12px/1.4 ui-monospace,Consolas,monospa
     <div class="grid">
       <label>归属<select id="f-ant"></select></label>
       <label>票据日期<input type="date" id="f-date"></label>
+      <label class="hq" title="发票开得比行程晚时，填实际入住或出行的那一天；不填就按票据日期。只影响行程明细表里这笔钱落在哪一天。">费用发生日（选填）<input type="date" id="f-sd"></label>
       <label>类别<select id="f-cat"></select></label>
       <label>税率<select id="f-vat"><option value="0">0%（境外或无税）</option><option value="7">7%</option><option value="19">19%</option></select></label>
       <label>票面金额<input id="f-orig" inputmode="decimal"></label>
@@ -307,7 +308,7 @@ function issues(){
     if(!x.no){ if(!x.hist) L.push(['warn',r.no+' 没有发票号']); }
     else { var k=x.no.replace(/\s/g,'').toLowerCase(); if(seen[k]) L.push(['bad',r.no+' 和 '+seen[k]+' 的发票号相同（'+x.no+'），可能重复报销']); else seen[k]=r.no; }
     if(x.date.slice(0,7)>cur) L.push([x.hist?'info':'bad',r.no+' 的票据日期晚于本月'+(x.hist?'（历史数据，原报销表如此）':'')]);
-    else if(x.date.slice(0,7)<cur&&!x.hist) L.push(['info',r.no+' 是以前月份的票据（'+dde(x.date)+'），属于补报']);
+    else if(x.date.slice(0,7)<cur&&!x.hist) L.push(['info',r.no+' 的票据日期在以前月份（'+dde(x.date)+'），本月入账']);
     if(x.cat==='meal'&&!(x.note||'').trim()&&!r.ant&&!x.hist) L.push(['warn',r.no+' 是招待费，但没有写招待对象，也没有挂在申请下']);
     if(x.amt>origEur(x)+0.005) L.push(['bad',r.no+' 的报销金额大于票面金额']);
     if(x.capped) L.push(['info',r.no+' 超标准，已按上限 '+fmt(x.cap)+' 报销（票面 '+fmt(origEur(x))+'）']);
@@ -336,12 +337,12 @@ function render(){
   var I=issues(), nb=I.filter(function(x){return x[0]==='bad';}).length, nw=I.filter(function(x){return x[0]==='warn';}).length;
   $('tiles').innerHTML='<div class="tile"><small>出差和招待'+(alw?'（含伙食补助 '+fmt(alw)+'）':'')+'</small><strong>'+fmt(tr)+'</strong></div><div class="tile"><small>日常报销</small><strong>'+fmt(da)+'</strong></div><div class="tile"><small>本月合计（欧元）</small><strong>'+fmt(tr+da)+'</strong></div><div class="tile"><small>票据张数</small><strong>'+m.items.length+'</strong></div><div class="tile"><small>待处理问题</small><strong style="color:'+(nb?'var(--bad)':nw?'var(--warn)':'var(--ok)')+'">'+(nb+nw)+'</strong></div>';
   var aeD=(document.activeElement&&document.activeElement.dataset)||{}; if(aeD.dp===undefined) $('a-list').innerHTML=m.ants.length?m.ants.map(antRow).join(''):'<tr><td colspan="7" class="note">本月还没有申请。日常报销不需要申请，直接在下面录票据。</td></tr>';
-  var sel=$('f-ant'), keep=sel.value; sel.innerHTML='<option value="">日常报销（无申请）</option>'+m.ants.map(function(a,i){return '<option value="'+a.id+'">'+letter(i)+' · '+esc(a.title)+'</option>';}).join(''); if(keep&&m.ants.some(function(a){return a.id===keep;})) sel.value=keep;
+  var sel=$('f-ant'), keep=sel.value; var CL=RO?[]:contList(); sel.innerHTML='<option value="">日常报销（无申请）</option>'+(CL.length?'<optgroup label="本月的申请">':'')+m.ants.map(function(a,i){return '<option value="'+a.id+'">'+letter(i)+' · '+(a.cont?'续报 · ':'')+esc(a.title)+'</option>';}).join('')+(CL.length?'</optgroup><optgroup label="续报：以前月份已入账的出差／招待">'+CL.map(function(c){return '<option value="cont|'+c.k+'|'+c.a.id+'">续报 · '+(+c.k.slice(5,7))+' 月 '+letter(c.i)+' · '+esc(c.a.title)+'</option>';}).join('')+'</optgroup>':''); if(keep&&m.ants.some(function(a){return a.id===keep;})) sel.value=keep;
   var h='', last='~';
   N.forEach(function(r){ var x=r.it, g=r.ant?r.ant.id:'';
     if(g!==last){ last=g; h+='<tr class="grp"><td colspan="10">'+(r.ant?'Antrag '+(r.idx+1)+' · '+esc(r.ant.title)+(r.ant.bud>0?'　预算 '+fmt(r.ant.bud):''):'日常报销')+'</td></tr>'; }
     var c=CAT[x.cat]||CAT.other;
-    h+='<tr><td>'+r.no+'</td><td>'+dde(x.date)+'</td><td>'+esc(x.cn||c.cn)+(hqOn()?'<br><span class="note">'+fyOf(x,r.ant)+(x.att?'':' · 附件未确认')+'</span>':'')+'</td><td>'+esc(x.no||'')+'</td><td class="r">'+fmt(x.orig)+(x.cur!=='EUR'?' '+x.cur:'')+'</td><td class="r">'+fmt(x.amt)+'</td><td>'+x.vat+'%</td><td>'+(x.ven?'<b>'+esc(x.ven)+'</b> ':'')+esc(x.note||'')+'</td><td style="white-space:nowrap">'+fileCell(x.id)+'</td><td style="white-space:nowrap">'+(RO?(x.capped?'<span class="chip warn">按标准报销</span>':''):'<button class="btn sm" data-edit="'+x.id+'" aria-label="修改 '+r.no+'">改</button> <button class="btn sm del" data-del="'+x.id+'" aria-label="删除 '+r.no+'">删</button>')+'</td></tr>'; });
+    h+='<tr><td>'+r.no+'</td><td>'+dde(x.date)+(x.sd?'<br><span class="note">发生 '+dde(x.sd)+'</span>':'')+'</td><td>'+esc(x.cn||c.cn)+(hqOn()?'<br><span class="note">'+fyOf(x,r.ant)+(x.att?'':' · 附件未确认')+'</span>':'')+'</td><td>'+esc(x.no||'')+'</td><td class="r">'+fmt(x.orig)+(x.cur!=='EUR'?' '+x.cur:'')+'</td><td class="r">'+fmt(x.amt)+'</td><td>'+x.vat+'%</td><td>'+(x.ven?'<b>'+esc(x.ven)+'</b> ':'')+esc(x.note||'')+'</td><td style="white-space:nowrap">'+fileCell(x.id)+'</td><td style="white-space:nowrap">'+(RO?(x.capped?'<span class="chip warn">按标准报销</span>':''):'<button class="btn sm" data-edit="'+x.id+'" aria-label="修改 '+r.no+'">改</button> <button class="btn sm del" data-del="'+x.id+'" aria-label="删除 '+r.no+'">删</button>')+'</td></tr>'; });
   $('list').innerHTML=h||'<tr><td colspan="10" class="note">本月还没有票据。</td></tr>';
   $('iss').innerHTML=I.length?I.map(function(x){return '<li><span class="chip '+(x[0]==='bad'?'bad':x[0]==='warn'?'warn':'')+'">'+(x[0]==='bad'?'必须处理':x[0]==='warn'?'请确认':'提示')+'</span> '+esc(x[1])+'</li>';}).join(''):'<li><span class="chip ok">通过</span> 没有发现问题。</li>';
 }
@@ -463,7 +464,7 @@ function hint(){
   if(hqOn()){ var fy=fyOf({cat:$('f-cat').value},antOf($('f-ant').value)); t+=' 集团费用项目：'+fy+' '+fyName(fy)+'。'; $('f-att-t').textContent='附件已齐（'+(FYA[fy]||'发票')+'）'; }
   $('f-hint').textContent=t;
 }
-function clearForm(){ ['f-orig','f-fx','f-amt','f-no','f-note','f-qty','f-ven'].forEach(function(i){$(i).value='';}); $('f-file').value=''; $('f-att').checked=false; fillStd(); $('f-cur').value='EUR'; edit=null; $('f-cancel').hidden=true; $('f-add').textContent='保存这张票据'; $('f-h').textContent='二、录入一张票据'; hint(); }
+function clearForm(){ ['f-orig','f-fx','f-amt','f-no','f-note','f-qty','f-ven','f-sd'].forEach(function(i){$(i).value='';}); $('f-file').value=''; $('f-att').checked=false; fillStd(); $('f-cur').value='EUR'; edit=null; $('f-cancel').hidden=true; $('f-add').textContent='保存这张票据'; $('f-h').textContent='二、录入一张票据'; hint(); }
 function saveItem(force){
   var raw=$('f-orig').value.trim(); if(force!==true&&/^\d{1,3}\.\d{3}$/.test(raw)){ var big=parseFloat(raw.replace('.','')); ask('票面金额是多少？','您输入的是 '+raw+'。\n它可以理解成 '+fmt(big)+'，也可以理解成 '+fmt(parseFloat(raw))+'。\n点“按 '+fmt(big)+' 保存”，或点取消后重新输入（小数请用逗号，例如 1155,06）。','按 '+fmt(big)+' 保存').then(function(y){ if(y){ $('f-orig').value=String(big); saveItem(true); } }); return; }
   var date=$('f-date').value, cat=$('f-cat').value, o=num($('f-orig').value), c=$('f-cur').value, fx=num($('f-fx').value), a=num($('f-amt').value);
@@ -474,7 +475,8 @@ function saveItem(force){
   var st=stdOf($('f-std').value), q=num($('f-qty').value), cap=0, capped=false; if(!(q>0)) q=1;
   if(st&&!(st.amt>0)){ toast('这条住宿标准是外币，请先填本月汇率'); return; }
   if(st){ cap=r2(st.amt*q); if(a>cap+0.005){ a=cap; capped=true; } }
-  var it={std:st?st.id:'',stdName:st?st.name:'',stdAmt:st?st.amt:0,qty:st?q:0,cap:cap,capped:capped,ven:$('f-ven').value.trim().slice(0,60),id:edit||uid(),ant:$('f-ant').value||'',date:date,cat:cat,vat:parseInt($('f-vat').value,10)||0,orig:r2(o),cur:c,fx:c==='EUR'?1:fx,amt:r2(a),no:$('f-no').value.trim(),note:$('f-note').value.trim()}; if(hqOn()) it.att=$('f-att').checked?1:0;
+  var antv=$('f-ant').value||''; if(antv.indexOf('cont|')===0){ antv=contMake(antv); if(!antv){ toast('找不到原来的申请，请刷新后再试'); return; } }
+  var it={std:st?st.id:'',stdName:st?st.name:'',stdAmt:st?st.amt:0,qty:st?q:0,cap:cap,capped:capped,ven:$('f-ven').value.trim().slice(0,60),id:edit||uid(),ant:antv,date:date,cat:cat,vat:parseInt($('f-vat').value,10)||0,orig:r2(o),cur:c,fx:c==='EUR'?1:fx,amt:r2(a),no:$('f-no').value.trim(),note:$('f-note').value.trim()}; if(hqOn()){ it.att=$('f-att').checked?1:0; var sd=$('f-sd').value; if(sd&&sd!==date){ if(sd>date){ toast('费用发生日不能晚于票据日期'); return; } it.sd=sd; } }
   var m=M(), i=m.items.findIndex(function(x){return x.id===it.id;});
   if(i>-1){ var old=m.items[i]; it.t=old.t; ['ono','hist'].forEach(function(k){ if(old[k]!==undefined) it[k]=old[k]; }); if(old.de&&old.cat===it.cat&&!it.note){ it.de=old.de; it.cn=old.cn; } m.items[i]=it; } else m.items.push(it);
   var FL=Array.prototype.slice.call($('f-file').files||[]), fid=it.id;
@@ -553,20 +555,20 @@ function fyName(c){ return FYALL[c]||''; }
 function dayList(a){ var out=[]; if(!a||!a.from||!a.to||a.to<a.from) return out; var d=new Date(a.from+'T00:00:00Z'), e=new Date(a.to+'T00:00:00Z'), n=0; while(d<=e&&n<92){ out.push(d.toISOString().slice(0,10)); d.setUTCDate(d.getUTCDate()+1); n++; } return out; }
 function dayOf(a,d){ var x=(a.days||{})[d]||{}; return {c:x.c||a.city||DE_DEF,n:x.n===undefined?(d<a.to):!!x.n,p:x.p||''}; }
 function setDay(a,d,f,v){ var cu=dayOf(a,d); cu[f]=v; a.days=a.days||{}; a.days[d]={c:cu.c,n:cu.n?1:0,p:cu.p}; }
-function mealDays(){ var s={}; Object.keys(D.months).forEach(function(k){ D.months[k].items.forEach(function(x){ if(x.cat==='meal') s[x.date]=1; }); }); return s; }
+function mealDays(){ var s={}; Object.keys(D.months).forEach(function(k){ D.months[k].items.forEach(function(x){ if(x.cat==='meal') s[x.sd||x.date]=1; }); }); return s; }
 function colOf(c){ return c==='train'?'train':(c==='flight'||c==='ins')?'flight':c==='car'?'car':(c==='taxi'||c==='park'||c==='fuel')?'oth':c==='hotel'?'hotel':''; }
 /* 一次出差按天汇总：票据按日期落到当天，伙食补助 = 当天所在城市的标准，当天有招待餐票则为 0；公杂不发 */
 function tripCalc(a,k){ k=k||cur; var m=D.months[k]||{items:[]}, items=m.items.filter(function(x){return x.ant===a.id;}), L=dayList(a), md=mealDays(), rows=[], T={days:0,nights:0,train:0,flight:0,car:0,oth:0,hotel:0,meal:0,pub:0,tot:0,ent:0,rest:0,nofx:false,out:0,hn:0};
   L.forEach(function(d){ var dy=dayOf(a,d), s=stdRow(dy.c)||stdRow(DE_DEF), r={d:d,p:dy.p,c:dy.c,std:s,night:dy.n?1:0,train:0,flight:0,car:0,oth:0,hotel:0,meal:0,pub:0,ent:!!md[d]};
-    items.forEach(function(x){ var xd=x.date<L[0]?L[0]:x.date>L[L.length-1]?L[L.length-1]:x.date; if(xd!==d) return; var c=colOf(x.cat); if(c) r[c]=r2(r[c]+x.amt); });
-    if(!r.ent){ var e=toEur(s.m,s.cur,k); if(e===null) T.nofx=true; else r.meal=e; }
+    items.forEach(function(x){ var e0=x.sd||x.date, xd=e0<L[0]?L[0]:e0>L[L.length-1]?L[L.length-1]:e0; if(xd!==d) return; var c=colOf(x.cat); if(c) r[c]=r2(r[c]+x.amt); });
+    if(!r.ent&&!a.cont){ var e=toEur(s.m,s.cur,k); if(e===null) T.nofx=true; else r.meal=e; }
     r.tot=r2(r.train+r.flight+r.car+r.oth+r.hotel+r.meal+r.pub); rows.push(r); T.days++; T.nights+=r.night;
     ['train','flight','car','oth','hotel','meal','tot'].forEach(function(f){ T[f]=r2(T[f]+r[f]); }); });
-  items.forEach(function(x){ if(x.cat==='meal'||x.cat==='gift') T.ent=r2(T.ent+x.amt); else if(!colOf(x.cat)) T.rest=r2(T.rest+x.amt); if(x.cat==='hotel') T.hn+=(+x.qty||0); if(L.length&&(x.date<L[0]||x.date>L[L.length-1])) T.out++; });
+  items.forEach(function(x){ if(x.cat==='meal'||x.cat==='gift') T.ent=r2(T.ent+x.amt); else if(!colOf(x.cat)) T.rest=r2(T.rest+x.amt); if(x.cat==='hotel') T.hn+=(+x.qty||0); var e1=x.sd||x.date; if(L.length&&(e1<L[0]||e1>L[L.length-1])) T.out++; });
   return {rows:rows,T:T,items:items}; }
-function allowAnt(a,k){ k=k||cur; if(!hqOn(k)||!a||a.kind!=='trip') return 0; return tripCalc(a,k).T.meal; }
+function allowAnt(a,k){ k=k||cur; if(!hqOn(k)||!a||a.kind!=='trip'||a.cont) return 0; return tripCalc(a,k).T.meal; }
 function allowMon(k){ var m=D.months[k]; if(!m||!hqOn(k)) return 0; return r2(m.ants.reduce(function(s,a){return s+allowAnt(a,k);},0)); }
-function chkList(a,k){ if(a.kind==='ent') return [['appr','招待申请'],['inv','邀请函（盖章）'],['menu','菜单']];
+function chkList(a,k){ if(a.cont) return []; if(a.kind==='ent') return [['appr','招待申请'],['inv','邀请函（盖章）'],['menu','菜单']];
   var L=[['appr','出差申请／审批件'],['sign','行程明细表（签字版）']], days=dayList(a), m=D.months[k||cur]||{items:[]};
   if(days.some(function(d){ var s=stdRow(dayOf(a,d).c); return s&&s.country!=='德国'; })) L.push(['batch','出国批示']);
   if(days.some(function(d){ var s=stdRow(dayOf(a,d).c); return s&&s.cur!=='EUR'; })||m.items.some(function(x){return x.ant===a.id&&x.cur&&x.cur!=='EUR';})) L.push(['fxb','汇率依据']);
@@ -574,15 +576,23 @@ function chkList(a,k){ if(a.kind==='ent') return [['appr','招待申请'],['inv'
 function stdOpt(n){ var s=stdRow(n); return s?'<option value="'+n+'">'+esc(s.name)+'（住宿 '+s.h+'／伙食 '+s.m+' '+CURN[s.cur]+'）</option>':''; }
 function cityOpts(){ var h='<optgroup label="德国">'+[169,166,167,168].map(stdOpt).join('')+'</optgroup><optgroup label="其他国家和地区">'; STD.forEach(function(r){ if(r[1]!=='德国') h+=stdOpt(r[0]); }); return h+'</optgroup>'; }
 function hqHotel(){ var ks={}, a=antOf($('f-ant').value), ord=[]; if(a&&a.kind==='trip'){ dayList(a).forEach(function(d){ var c=dayOf(a,d).c; if(!ks[c]){ ks[c]=1; ord.push(c); } }); } [169,166,167,168].forEach(function(c){ if(!ks[c]){ ks[c]=1; ord.push(c); } }); return ord.map(function(c){ return stdOf('hq:'+c); }).filter(Boolean); }
-function antLabel(a,i){ return (a.kind==='ent'?'招待单 ':a.kind==='trip'?'出差单 ':'申请 ')+letter(i); }
+function antLabel(a,i){ return (a.cont?'续报 ':'')+(a.kind==='ent'?'招待单 ':a.kind==='trip'?'出差单 ':'申请 ')+letter(i); }
+function monCn(k){ return k.slice(0,4)+' 年 '+(+k.slice(5,7))+' 月'; }
+/* 续报：以前月份已经入账过的出差／招待，本月又交来票据。伙食补助只在第一次入账的月份算 */
+function contList(){ var out=[]; if(!hqOn()) return out; var p=cur.split('-'), lim=new Date(Date.UTC(+p[0],+p[1]-4,1)).toISOString().slice(0,7), m=M();
+  Object.keys(D.months).sort().reverse().forEach(function(k){ if(k>=cur||k<lim) return; D.months[k].ants.forEach(function(a,i){ if(a.cont) return; if(!D.months[k].items.some(function(x){return x.ant===a.id;})) return; if(m.ants.some(function(b){return b.cont&&b.cont.k===k&&b.cont.id===a.id;})) return; out.push({k:k,a:a,i:i}); }); });
+  return out; }
+function contMake(v){ var p=v.split('|'), src=antOf(p[2],p[1]); if(!src) return ''; var m=M(), had=m.ants.find(function(b){return b.cont&&b.cont.k===p[1]&&b.cont.id===p[2];}); if(had) return had.id;
+  var o={id:uid(),title:src.title,bud:0,kind:src.kind||'trip',from:src.from||'',to:src.to||src.from||'',appr:src.appr||'',city:src.city||DE_DEF,cont:{k:p[1],id:p[2]}}; if(src.days) o.days=clean(src.days); m.ants.push(o); tripOpen=o.id; return o.id; }
 function antIssues(L){ if(!hqOn()) return; var m=M();
   m.ants.forEach(function(a,i){ var nm=antLabel(a,i)+'（'+a.title+'）';
     if(!a.kind){ L.push(['warn',nm+' 还没有选类型和日期，请点“改”补上']); return; }
+    if(a.cont){ if(!a.from) L.push(['warn',nm+' 还没有行程日期，请点“改”补上']); else if(a.kind==='trip'){ var co=tripCalc(a).T.out; if(co) L.push(['warn',nm+' 有 '+co+' 张票据的日期不在行程日期内；如果是发票开得晚，请在票据上填“费用发生日”']); } return; }
     if(!a.appr) L.push(['warn',nm+' 没有填审批完成日期']); else if(a.from&&a.appr>a.from) L.push(['bad',nm+' 的审批完成日期（'+dde(a.appr)+'）晚于'+(a.kind==='trip'?'出发':'招待')+'日期（'+dde(a.from)+'），集团要求先审批']);
     chkList(a).forEach(function(c){ if(!(a.chk||{})[c[0]]) L.push(['warn',nm+' 缺附件确认：'+c[1]]); });
     if(a.kind!=='trip') return; var c=tripCalc(a), T=c.T;
     if(T.nofx) L.push(['bad',nm+' 用到外币标准，请先在“报销标准设置”里填本月汇率']);
-    if(T.out) L.push(['warn',nm+' 有 '+T.out+' 张票据的日期不在行程日期内，请核对行程是否闭环']);
+    if(T.out) L.push(['warn',nm+' 有 '+T.out+' 张票据的日期不在行程日期内；如果是发票开得晚，请在票据上填“费用发生日”']);
     var np=c.rows.filter(function(r){return !r.p;}).length; if(np) L.push(['warn',nm+' 有 '+np+' 天没有填日程']);
     if(T.hn!==T.nights&&(T.hn||T.hotel)) L.push(['warn',nm+' 行程里的住宿天数是 '+T.nights+'，住宿票据合计 '+T.hn+' 晚，请核对']);
     m.ants.forEach(function(b,j){ if(j>i&&b.kind==='trip'&&b.from&&a.from&&b.from<=a.to&&a.from<=b.to) L.push(['warn',nm+' 和 '+antLabel(b,j)+' 的日期有重叠']); }); });
@@ -593,6 +603,7 @@ function antIssues(L){ if(!hqOn()) return; var m=M();
 /* 出差单下面展开的行程 */
 function tripBox(a,i){ var k=chkList(a), h='<div style="background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:10px 12px">';
   h+='<div class="bar" style="margin-bottom:8px"><b>附件</b>'+k.map(function(c){ var on=(a.chk||{})[c[0]]; return '<label style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" style="width:auto" data-achk="'+a.id+'|'+c[0]+'"'+(on?' checked':'')+(RO?' disabled':'')+'>'+c[1]+'</label>'; }).join('')+'<span class="note">文件本身用右侧“＋”挂到本单。</span></div>';
+  if(a.cont) h=h.replace('<div class="bar" style="margin-bottom:8px"><b>附件</b>','<p class="note" style="margin:0 0 8px"><b>续报</b>：这次'+(a.kind==='ent'?'招待':'出差')+'已在 '+monCn(a.cont.k)+' 入账过一部分，这里只放本月新交的票据。审批件和签字版行程表以当时为准；伙食补助不再重复计算。</p><div class="bar" style="margin-bottom:8px" hidden><b>附件</b>');
   if(a.kind!=='trip') return h+'</div>';
   var c=tripCalc(a), T=c.T, used={}; c.rows.forEach(function(r){ used[r.c]=1; }); [169,166,167,168].forEach(function(n){ used[n]=1; });
   var short=Object.keys(used).map(Number).map(stdOpt).join('')+'<option value="more">其他国家或城市…</option>', full=cityOpts();
@@ -600,11 +611,11 @@ function tripBox(a,i){ var k=chkList(a), h='<div style="background:#fafbfc;borde
   var z=function(v){ return v?fmt(v):''; };
   c.rows.forEach(function(r){ h+='<tr><td style="white-space:nowrap">'+dde(r.d)+'</td><td><input data-dp="'+a.id+'|'+r.d+'" value="'+esc(r.p)+'" placeholder="例：汉诺威—慕尼黑，拜访客户"'+(RO?' disabled':'')+'></td><td><select data-dc="'+a.id+'|'+r.d+'"'+(RO?' disabled':'')+'>'+(fullSel[a.id+'|'+r.d]?full:short).replace('value="'+r.c+'"','value="'+r.c+'" selected')+'</select></td><td><input type="checkbox" style="width:auto" data-dn="'+a.id+'|'+r.d+'"'+(r.night?' checked':'')+(RO?' disabled':'')+' aria-label="'+dde(r.d)+' 当晚住宿"></td><td class="r">'+z(r.train)+'</td><td class="r">'+z(r.flight)+'</td><td class="r">'+z(r.car)+'</td><td class="r">'+z(r.oth)+'</td><td class="r">'+z(r.hotel)+'</td><td class="r">'+(r.ent?'<span class="chip">有招待餐票</span>':fmt(r.meal))+'</td><td class="r">'+fmt(r.tot)+'</td></tr>'; });
   h+='<tr class="sum"><td>合计</td><td>出差 '+T.days+' 天，住宿 '+T.nights+' 晚</td><td></td><td></td><td class="r">'+z(T.train)+'</td><td class="r">'+z(T.flight)+'</td><td class="r">'+z(T.car)+'</td><td class="r">'+z(T.oth)+'</td><td class="r">'+z(T.hotel)+'</td><td class="r">'+fmt(T.meal)+'</td><td class="r">'+fmt(T.tot)+'</td></tr></tbody></table></div>';
-  h+='<p class="note" style="margin:6px 0">伙食补助按当天所在地的标准包干；当天有招待餐票就不发。公杂补助不发。票据按票据日期落到当天。'+(T.ent?'本单另有招待和礼品票据 '+fmt(T.ent)+' 欧元，归业务招待费，不在本表内。':'')+(T.rest?'另有 '+fmt(T.rest)+' 欧元的其他票据不在本表内。':'')+(T.nofx?'<b style="color:var(--bad)">本月汇率还没有设置，外币标准暂时算不出来。</b>':'')+'</p>';
+  h+='<p class="note" style="margin:6px 0">伙食补助按当天所在地的标准包干；当天有招待餐票就不发。公杂补助不发。票据按费用发生日落到当天，没填的按票据日期；日期在行程之外的，算在第一天或最后一天。'+(T.ent?'本单另有招待和礼品票据 '+fmt(T.ent)+' 欧元，归业务招待费，不在本表内。':'')+(T.rest?'另有 '+fmt(T.rest)+' 欧元的其他票据不在本表内。':'')+(T.nofx?'<b style="color:var(--bad)">本月汇率还没有设置，外币标准暂时算不出来。</b>':'')+'</p>';
   h+='<div class="bar"><button class="btn pri sm" data-xtrip="'+a.id+'">导出行程明细表</button><button class="btn sm" data-xtzip="'+a.id+'">导出本单附件包（含行程明细表）</button><span class="note" id="tz-'+a.id+'"></span></div>';
   return h+'</div>'; }
 function antRow(a,i){ var s=sumAnt(a.id), over=a.bud>0&&s>a.bud+0.005, hq=hqOn(), al=hq?allowAnt(a):0;
-  var info=hq?('<br><span class="note">'+(a.kind?(a.kind==='ent'?'招待':'出差')+'　'+(a.from?dde(a.from)+(a.to&&a.to!==a.from?' 至 '+dde(a.to):''):'未填日期')+'　审批 '+(a.appr?dde(a.appr):'未填'):'未选类型')+(al?'　含伙食补助 '+fmt(al):'')+'</span>'):'';
+  var info=hq?('<br><span class="note">'+(a.kind?(a.kind==='ent'?'招待':'出差')+'　'+(a.from?dde(a.from)+(a.to&&a.to!==a.from?' 至 '+dde(a.to):''):'未填日期')+'　审批 '+(a.appr?dde(a.appr):'未填'):'未选类型')+(a.cont?'　续报（原入账 '+monCn(a.cont.k)+'，不再算伙食补助）':'')+(al?'　含伙食补助 '+fmt(al):'')+'</span>'):'';
   var h='<tr><td>'+letter(i)+'（Antrag '+(i+1)+'）</td><td>'+esc(a.title)+info+'</td><td class="r">'+(a.bud>0?fmt(a.bud):'—')+'</td><td class="r">'+fmt(s)+'</td><td>'+(a.bud>0?(over?'<span class="chip bad">超预算 '+fmt(s-a.bud)+'</span>':'<span class="chip ok">预算内，余 '+fmt(a.bud-s)+'</span>'):'<span class="chip">未设预算</span>')+'</td><td style="white-space:nowrap">'+fileCell(a.id)+'</td><td style="white-space:nowrap">'+(hq&&a.kind?'<button class="btn sm" data-atrip="'+a.id+'" aria-expanded="'+(tripOpen===a.id)+'">'+(tripOpen===a.id?'收起':(a.kind==='trip'?'行程':'附件'))+'</button> ':'')+(RO?'':(hq?'<button class="btn sm" data-aedit="'+a.id+'" aria-label="修改申请 '+letter(i)+'">改</button> ':'')+'<button class="btn sm del" data-adel="'+a.id+'" aria-label="删除申请 '+letter(i)+'">删除</button>')+'</td></tr>';
   if(hq&&a.kind&&tripOpen===a.id) h+='<tr><td colspan="7">'+tripBox(a,i)+'</td></tr>';
   return h; }
@@ -629,14 +640,14 @@ function plainHead(row){ row.eachCell({includeEmpty:true},function(c){ c.font={n
 function boxAll(ws,r1,r2,n){ var t={style:'thin',color:{argb:'FF808080'}}; for(var r=r1;r<=r2;r++) for(var c=1;c<=n;c++) ws.getCell(r,c).border={top:t,left:t,bottom:t,right:t}; }
 function tripWb(a){ var c=tripCalc(a), T=c.T, wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('行程明细表'), N=13;
   ws.columns=[{width:12},{width:34},{width:9},{width:9},{width:11},{width:11},{width:11},{width:11},{width:12},{width:12},{width:12},{width:12},{width:44}];
-  var t=ws.addRow(['行程明细表']); ws.mergeCells(1,1,1,N); t.height=30; t.getCell(1).font={name:'Arial',bold:true,size:16}; t.getCell(1).alignment={horizontal:'center',vertical:'middle'};
+  var t=ws.addRow([a.cont?'行程明细表（续报）':'行程明细表']); ws.mergeCells(1,1,1,N); t.height=30; t.getCell(1).font={name:'Arial',bold:true,size:16}; t.getCell(1).alignment={horizontal:'center',vertical:'middle'};
   plainHead(ws.addRow(['日期','日程','出差天数','住宿天数','高铁\n（欧元）','机票\n（欧元）','租车\n（欧元）','其他交通\n（欧元）','住宿总费\n（欧元）','伙食补助\n（欧元）','公杂补助\n（欧元）','总费用\n（欧元）','备注\n（填写出国管理办法标准）']));
-  c.rows.forEach(function(r){ var s=r.std, fx=fxOf(cur,s.cur), memo=s.name+'：住宿 '+s.h+'、伙食 '+s.m+' '+CURN[s.cur]+'／天'+(s.cur!=='EUR'&&fx?'，汇率 1 欧元 = '+fx+' '+CURN[s.cur]:'')+(r.ent?'；当天有招待餐票，不发伙食补助':'');
+  c.rows.forEach(function(r){ var s=r.std, fx=fxOf(cur,s.cur), memo=s.name+'：住宿 '+s.h+'、伙食 '+s.m+' '+CURN[s.cur]+'／天'+(s.cur!=='EUR'&&fx?'，汇率 1 欧元 = '+fx+' '+CURN[s.cur]:'')+(a.cont?'；续报，伙食补助不重复计算':r.ent?'；当天有招待餐票，不发伙食补助':'');
     var row=ws.addRow([new Date(r.d+'T00:00:00Z'),r.p,1,r.night,r.train||null,r.flight||null,r.car||null,r.oth||null,r.hotel||null,r.meal,0,r.tot,memo]); row.font={name:'Arial',size:10}; row.alignment={vertical:'middle',wrapText:true,horizontal:'left'}; row.getCell(1).numFmt='yyyy-mm-dd'; for(var i=5;i<=12;i++) row.getCell(i).numFmt='#,##0.00'; });
   var s=ws.addRow(['合计','-',T.days,T.nights,T.train,T.flight,T.car,T.oth,T.hotel,T.meal,0,T.tot,'']); s.font={name:'Arial',bold:true,size:11}; s.alignment={vertical:'middle',horizontal:'left'}; s.height=22; s.eachCell({includeEmpty:true},function(cell,i){ if(i<=N) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}}; }); for(var i=5;i<=12;i++) s.getCell(i).numFmt='#,##0.00';
   var g=ws.addRow(['出差人员：（签字）']); ws.mergeCells(g.number,1,g.number,N); g.height=30; g.getCell(1).font={name:'Arial',size:11}; g.getCell(1).alignment={vertical:'middle',horizontal:'left'};
   boxAll(ws,1,g.number,N);
-  ws.addRow([]); var notes=['出差事由：'+a.title+'　　出差人：'+(D.emp||'')+'　　行程：'+dde(a.from)+' 至 '+dde(a.to)+'　　审批完成日期：'+(a.appr?dde(a.appr):'未填'),'说明：伙食补助按当天所在地的标准包干，当天有招待餐票不发；公杂补助不发；“其他交通”含出租车、停车和加油。'+(T.ent?'本次出差另有业务招待费票据 '+fmt(T.ent)+' 欧元，不在本表内。':'')+(T.rest?'另有其他票据 '+fmt(T.rest)+' 欧元不在本表内。':'')];
+  ws.addRow([]); var notes=['出差事由：'+a.title+'　　出差人：'+(D.emp||'')+'　　行程：'+dde(a.from)+' 至 '+dde(a.to)+'　　审批完成日期：'+(a.appr?dde(a.appr):'未填')].concat(a.cont?['续报：这次出差已在 '+monCn(a.cont.k)+' 入账过一部分，本表只列 '+monCn(cur)+' 入账的票据；伙食补助在第一次入账的月份计算，本表不重复计算。']:[]).concat(['说明：伙食补助按当天所在地的标准包干，当天有招待餐票不发；公杂补助不发；“其他交通”含出租车、停车和加油。'+(T.ent?'本次出差另有业务招待费票据 '+fmt(T.ent)+' 欧元，不在本表内。':'')+(T.rest?'另有其他票据 '+fmt(T.rest)+' 欧元不在本表内。':'')]);
   notes.forEach(function(n){ var r=ws.addRow([n]); ws.mergeCells(r.number,1,r.number,N); r.getCell(1).font={name:'Arial',size:9,color:{argb:'FF595959'}}; r.getCell(1).alignment={wrapText:true,vertical:'top',horizontal:'left'}; r.height=n.length>70?26:15; });
   ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
   return wb; }
@@ -752,7 +763,7 @@ document.addEventListener('click',function(e){ var t=e.target, m=M();
   if(t.dataset.undo){ var ux=(m.trash||[]).find(function(i){return i.id===t.dataset.undo;}); if(!ux) return; m.trash=m.trash.filter(function(i){return i.id!==ux.id;}); delete ux.del; m.items.push(ux); store(); render(); toast('已恢复'); return; }
   if(t.dataset.purge){ var px=(m.trash||[]).find(function(i){return i.id===t.dataset.purge;}); if(!px) return; ask('彻底删除这张票据吗？',dde(px.date)+'　'+desc(px).cn+'　'+fmt(px.amt)+' 欧元\n票据和它的发票文件都会永久删除，无法恢复。','彻底删除').then(function(y){ if(!y) return; var mm=M(); filesOf(px.id).forEach(function(f){ delFile(f.id); }); mm.trash=(mm.trash||[]).filter(function(i){return i.id!==px.id;}); store(); render(); toast('已彻底删除'); }); return; }
   if(t.dataset.adel){ if(filesOf(t.dataset.adel).length){ toast('这个申请下面还挂着审批件，请先删除文件'); return; } if(m.items.some(function(x){return x.ant===t.dataset.adel;})){ toast('这个申请下面还有票据，先把票据删除或改到别的申请'); return; } var aa=m.ants.find(function(a){return a.id===t.dataset.adel;}); ask('确定删除这个申请吗？',aa?aa.title:'','删除申请').then(function(y){ if(!y) return; var mm=M(); if(mm.items.some(function(x){return x.ant===t.dataset.adel;})){ toast('这个申请下面刚加了票据，不能删除'); return; } mm.ants=mm.ants.filter(function(a){return a.id!==t.dataset.adel;}); store(); render(); }); return; }
-  if(t.dataset.edit){ var x=m.items.find(function(i){return i.id===t.dataset.edit;}); if(!x) return; edit=x.id; $('f-ant').value=x.ant||''; $('f-date').value=x.date; $('f-cat').value=x.cat; $('f-vat').value=String(x.vat); $('f-orig').value=x.orig; $('f-cur').value=x.cur; $('f-fx').value=x.cur==='EUR'?'':x.fx; $('f-amt').value=x.capped?'':x.amt; fillStd(x.std||''); $('f-qty').value=x.qty||''; $('f-no').value=x.no||''; $('f-ven').value=x.ven||''; $('f-note').value=x.note||''; $('f-att').checked=!!x.att; $('f-cancel').hidden=false; $('f-add').textContent='保存修改'; $('f-h').textContent='二、修改票据'; hint(); $('f-h').scrollIntoView({behavior:'smooth'}); return; }
+  if(t.dataset.edit){ var x=m.items.find(function(i){return i.id===t.dataset.edit;}); if(!x) return; edit=x.id; $('f-ant').value=x.ant||''; $('f-date').value=x.date; $('f-sd').value=x.sd||''; $('f-cat').value=x.cat; $('f-vat').value=String(x.vat); $('f-orig').value=x.orig; $('f-cur').value=x.cur; $('f-fx').value=x.cur==='EUR'?'':x.fx; $('f-amt').value=x.capped?'':x.amt; fillStd(x.std||''); $('f-qty').value=x.qty||''; $('f-no').value=x.no||''; $('f-ven').value=x.ven||''; $('f-note').value=x.note||''; $('f-att').checked=!!x.att; $('f-cancel').hidden=false; $('f-add').textContent='保存修改'; $('f-h').textContent='二、修改票据'; hint(); $('f-h').scrollIntoView({behavior:'smooth'}); return; }
 });
 $('save').addEventListener('click',function(){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({bx:1,data:D},null,1)],{type:'application/json'})); a.download='报销平台备份_'+new Date().toISOString().slice(0,10)+'.json'; document.body.appendChild(a); a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500); toast('已导出备份'); });
 $('v-new').addEventListener('click',function(){ (Object.keys(VIEWER).length?ask('重新生成查看链接吗？','现在发给报销人的旧链接会立即失效，需要把新链接重新发给对方。','重新生成'):Promise.resolve(true)).then(function(y){ if(!y) return;
@@ -773,7 +784,7 @@ $('imp-file').addEventListener('change',function(){ var f=this.files[0]; this.va
 $('logout').addEventListener('click',function(){ try{ localStorage.removeItem('bx_space'); }catch(e){} location.hash=''; location.reload(); });
 $('x-travel').addEventListener('click',xTravel); $('x-daily').addEventListener('click',xDaily); $('x-book').addEventListener('click',xBook);
 window.addEventListener('beforeunload',function(e){ if(busyUp){ e.preventDefault(); e.returnValue=''; } });
-window.__bx={book:bookRows,num:numbered,data:function(){return D;},trip:tripCalc,issues:issues,ver:'2026-11-28 hq1'};
+window.__bx={book:bookRows,num:numbered,data:function(){return D;},trip:tripCalc,issues:issues,ver:'2026-11-30 hq2'};
 init();
 })();
 </script>
